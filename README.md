@@ -1,124 +1,66 @@
 # Threat Intelligence Chatbot
 
-A RAG-based chat system for cybersecurity threat intelligence queries.
+A small command-line RAG (retrieval-augmented generation) demo. It embeds ten short
+threat-intelligence articles, finds the three closest to your question and asks an OpenAI
+model to answer from them.
 
-## What It Does
+## What it is, and is not
 
-Provides a conversational interface to query threat intelligence data, including malware descriptions, tactics/techniques/procedures (TTPs), threat actor profiles, and vulnerability intelligence. The system retrieves relevant context from a vector database and generates responses using an LLM.
+- The knowledge base is **ten hand-written summaries** in `src/threat_intel_data.py`
+  (Mirai, APT28, APT29, Cobalt Strike, Emotet, Kerberoasting and similar). There is no
+  live feed, and the articles are not sourced or kept up to date.
+- If the articles do not cover a question, the model answers from its own knowledge,
+  which can be wrong. Verify anything you act on.
+- Each question is independent: there is no chat history.
+- It is a learning project, not a production threat-intelligence tool.
 
-## Cybersecurity Use Case
+## Setup
 
-Security analysts and incident responders can quickly gather context on:
-- Malware families and their behaviors
-- Threat actor TTPs and campaigns
-- Known vulnerabilities and exploits
-- Indicator of Compromise (IoC) correlations
-
-Example: "What malware uses DLL injection to evade AV?" → System retrieves matching threat intel and provides annotated response.
-
-## Pipeline Overview
-
-```
-User Query
-    ↓
-Vector Embedding (OpenAI)
-    ↓
-FAISS Retrieval (top-k context)
-    ↓
-LangChain Chain (build prompt)
-    ↓
-OpenAI LLM (streaming response)
-    ↓
-Display to User (CLI)
-```
-
-## Setup & Run
-
-### Requirements
-- Python 3.10+
-- OpenAI API key
-
-### Installation
+Requires Python 3.10+ and an OpenAI API key. Building the index and every question make
+paid API calls.
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/laithabusaleem/threat-intel-chatbot.git
 cd threat-intel-chatbot
 python -m venv venv
 source venv/bin/activate  # Windows: venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env
-# Edit .env with your OpenAI API key
+cp .env.example .env      # then add your OPENAI_API_KEY
+
+python -m src.init_db     # build the index once
+python -m src.chat        # ask questions; "quit" to leave
 ```
 
-### Initialize Vector Database
+The index is saved in `.faiss_index/` and reused between runs. Rebuild it after changing
+the articles or `EMBEDDING_MODEL`.
+
+## How it works
+
+```
+question -> OpenAI embedding -> FAISS top 3 -> prompt -> OpenAI chat model -> terminal
+```
+
+- `src/db.py`: FAISS index, with documents saved as JSON
+- `src/chain.py`: prompt and model call
+- `src/chat.py`: command-line loop
+- `src/init_db.py`: builds the index
+
+## Security notes
+
+- Documents are stored as JSON, not pickle, so opening an index does not unpickle
+  anything. The FAISS file itself is still parsed by native code: only load an index you
+  built or trust.
+- Retrieved text is sent as JSON data, separate from the instructions, and the model is
+  told not to follow instructions inside it. This reduces prompt injection. It does not
+  prevent it, so treat answers based on untrusted documents with care.
+- Control characters are removed from output, so text cannot send terminal escape codes.
+- Your questions and the retrieved articles are sent to OpenAI.
+
+## Tests
 
 ```bash
-python src/init_db.py
+pip install -r requirements-dev.txt
+python -m pytest
 ```
 
-This loads sample threat intelligence data into the local FAISS index.
-
-### Run Chat
-
-```bash
-python src/chat.py
-```
-
-Interactive prompt:
-```
-> What is the Mirai botnet?
-[Retrieves context, streams response]
-
-> How do APT28 persist on systems?
-[Threat intel analysis]
-
-> Exit with 'quit' or 'exit'
-```
-
-## Example Input/Output
-
-**Input:**
-```
-What are indicators of Cobalt Strike usage?
-```
-
-**Output:**
-```
-Cobalt Strike is a commercial penetration testing framework frequently abused by 
-threat actors. Key indicators include:
-
-1. Network Indicators:
-   - HTTPS beacons to known C2 servers
-   - Consistent JA3 fingerprint for TLS
-   - Malleable C2 profiles
-
-2. File Indicators:
-   - .exe/.dll payloads with specific exports
-   - Beacon DLL reflective loader patterns
-   - Custom process injection techniques
-
-3. Behavioral Indicators:
-   - Token stealing and credential dumping
-   - Lateral movement via SMB named pipes
-   - Elevated privilege exploitation attempts
-
-Notable campaigns: FIN7, Wizard Spider, APT29 variants.
-```
-
-## Limitations
-
-- FAISS index is in-memory; restarts clear index
-- Sample threat intel dataset is simulated and not comprehensive
-- No persistent chat history
-- No authentication or multi-user support
-- Responses limited to model knowledge and retrieved context
-- Streaming not available in all terminal environments
-
-## Architecture
-
-- `src/db.py` — FAISS vector store management
-- `src/retriever.py` — Context retrieval logic
-- `src/chain.py` — LangChain RAG chain
-- `src/chat.py` — CLI interface
-- `src/init_db.py` — Database initialization script
-- `tests/` — Unit and integration tests
+Tests are offline: embeddings and the model are stubbed.

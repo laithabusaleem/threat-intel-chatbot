@@ -12,7 +12,7 @@ def main():
     store = VectorStore()
     store.initialize(documents)
 
-    print("Vector store ready. You can now run src/chat.py")
+    print("Vector store ready. You can now run: python -m src.chat")
 
 
 if __name__ == "__main__":

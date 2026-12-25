@@ -1,22 +1,22 @@
 import os
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 # Base configuration
 BASE_DIR = Path(__file__).parent.parent
-SRC_DIR = BASE_DIR / "src"
-TESTS_DIR = BASE_DIR / "tests"
 
-# API Keys
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
-PINECONE_API_KEY = os.getenv("PINECONE_API_KEY", "")
+# Real environment variables win over the .env file.
+load_dotenv(BASE_DIR / ".env")
 
-# FAISS Index
-FAISS_INDEX_PATH = BASE_DIR / ".faiss_index"
-FAISS_DOCS_PATH = BASE_DIR / ".faiss_docs.pkl"
+# OPENAI_API_KEY is read from the environment by langchain-openai.
 
-# Model Configuration
-EMBEDDING_MODEL = "text-embedding-3-small"
-LLM_MODEL = "gpt-3.5-turbo"
+# FAISS index directory (index.faiss + documents.json)
+FAISS_INDEX_PATH = Path(os.getenv("FAISS_INDEX_PATH") or BASE_DIR / ".faiss_index")
+
+# Model configuration
+EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL") or "text-embedding-3-small"
+LLM_MODEL = os.getenv("LLM_MODEL") or "gpt-3.5-turbo"
 MAX_TOKENS = 500
 TEMPERATURE = 0.7
 
